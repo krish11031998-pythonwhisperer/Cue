@@ -13,7 +13,7 @@ internal import AlarmKit
 
 @Observable
 @MainActor
-class OngoingSessionOverviewSheetModel: ScrollViewPhaseTracker {
+fileprivate class OngoingSessionOverviewSheetModel: ScrollViewPhaseTracker {
 
     let factor: CGFloat = .totalHeight * 0.35
 
@@ -121,11 +121,21 @@ class OngoingSessionOverviewSheetModel: ScrollViewPhaseTracker {
 
 struct OngoingSessionOverviewSheet: View {
 
+    enum ViewType {
+        case sheet
+        case view
+    }
+    
     let factor: CGFloat = .totalHeight * 0.35
     @Environment(FocusSessionCoordinator.self) var coordinator
     @Environment(Store.self) var store
     @Environment(\.dismiss) var dismiss
     @Environment(\.theme) var theme
+    let viewType: ViewType
+    
+    init(viewType: ViewType) {
+        self.viewType = viewType
+    }
     
     @State private var viewModel: OngoingSessionOverviewSheetModel = .init()
 
@@ -133,8 +143,8 @@ struct OngoingSessionOverviewSheet: View {
         coordinator.reminderTasks
     }
     
-    var name: String? {
-        coordinator.sessionAttributes?.name
+    var name: String {
+        coordinator.sessionAttributes?.name ?? "N/A"
     }
     
     var sessionType: FocusSessionType {
@@ -146,8 +156,8 @@ struct OngoingSessionOverviewSheet: View {
         }
     }
     
-    var icon: Icon? {
-        coordinator.sessionAttributes?.icon
+    var icon: Icon {
+        coordinator.sessionAttributes?.icon ?? .unavailableIcon
     }
     
     var timeIntervalRange: ClosedRange<Date> {
@@ -174,8 +184,18 @@ struct OngoingSessionOverviewSheet: View {
         }
     }
     
+    var presentedAsASheet: Bool {
+        switch viewType {
+        case .sheet:
+            return true
+        case .view:
+            return false
+        }
+    }
+    
     var contentTopMargin: CGFloat {
-        viewModel.headerSize.height * (1 - viewModel.phaseFactor)
+        guard presentedAsASheet else { return 0 }
+        return viewModel.headerSize.height * (1 - viewModel.phaseFactor) * -1
     }
     
     var sessionActions: [SessionOverviewHeaderView.AccessoryAction] {
@@ -200,90 +220,105 @@ struct OngoingSessionOverviewSheet: View {
         return [alarmAction, applicationSheild]
     }
     
-    var body: some View {
-        NavigationView {
-            ZStack(alignment: .top) {
-                Color.cueItBackground
-                    .ignoresSafeArea(edges: .vertical)
-                    .opacity(viewModel.phaseFactor)
-                
-                ScrollView {
-                    Group {
-                        if !sessionTasks.isEmpty {
-                            LazyVStack(alignment: .leading, spacing: 0) {
-                                Section {
-                                    VStack(spacing: 4) {
-                                        ForEach(sessionTasks) { sessionTask in
-                                            ReminderTaskView(model: viewModel.sessionRowModel(sessionTask))
-                                                .fixedSize(horizontal: false, vertical: true)
-                                        }
-                                        .modifier(RowBackground())
-                                    }
-                                    .clipShape(RoundedRectangle(cornerRadius: 24))
-                                } header: {
-                                    Text("Subtasks")
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundColor(theme.foregroundSecondary)
-                                        .padding(.bottom, 16)
-                                }
-                            }
-                            .padding(.horizontal, 24)
-                            .padding(.top, 16)
-                        } else {
-                            ContentUnavailableView("No tasks to track in this session", systemSymbol: .checkmarkCircle, description: nil)
-                                .frame(maxHeight: .infinity, alignment: .center)
+    @ViewBuilder
+    var scrollViewContent: some View {
+        if !sessionTasks.isEmpty {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                Section {
+                    VStack(spacing: 4) {
+                        ForEach(sessionTasks) { sessionTask in
+                            ReminderTaskView(model: viewModel.sessionRowModel(sessionTask))
+                                .fixedSize(horizontal: false, vertical: true)
                         }
+                        .modifier(RowBackground())
                     }
-                    .offset(x: 0, y: -contentTopMargin)
+                    .clipShape(RoundedRectangle(cornerRadius: 24))
+                } header: {
+                    Text("Subtasks")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(theme.foregroundSecondary)
+                        .padding(.bottom, 16)
                 }
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 16)
+        } else {
+            ContentUnavailableView("No tasks to track in this session", systemSymbol: .checkmarkCircle, description: nil)
+                .frame(maxHeight: .infinity, alignment: .center)
+        }
+    }
+    
+    @ViewBuilder
+    private var content: some View {
+        switch viewType {
+        case .sheet:
+            NavigationView {
+                ZStack(alignment: .top) {
+                    Color.cueItBackground
+                        .ignoresSafeArea(edges: .vertical)
+                        .opacity(presentedAsASheet ? viewModel.phaseFactor : 1)
+                    
+                    ScrollView {
+                        scrollViewContent
+                            .offset(x: 0, y: contentTopMargin)
+                    }
+                }
+                .navigationTitle("Session Overview")
+                .navigationBarTitleDisplayMode(.inline)
                 .scrollEdgeEffectHidden()
                 .scrollPhaseTracker(viewModel)
-            }
-            .navigationTitle("Session Overview")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(role: .close) {
-                        Task { @MainActor in
-                            coordinator.completedReminderTasks = viewModel.completedTasks
-                            dismiss()
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(role: .close) {
+                            Task { @MainActor in
+                                coordinator.completedReminderTasks = viewModel.completedTasks
+                                dismiss()
+                            }
                         }
                     }
                 }
+                .safeAreaInset(edge: .top, alignment: .center, spacing: 8) {
+                    SafeTopAreaView(name: name,
+                                    sessionType: sessionType,
+                                    icon: icon,
+                                    timeIntervalRange: timeIntervalRange,
+                                    timeProgress: coordinator.progress,
+                                    pauseTime: coordinator.pausedAt,
+                                    actions: sessionActions,
+                                    phaseFactor: viewModel.phaseFactor,
+                                    headerSize: $viewModel.headerSize)
+                }
+                .safeAreaInset(edge: .bottom, alignment: .center, spacing: 8) {
+                    SafeAreaBottomView(name: name,
+                                       timeIntervalRange: timeIntervalRange,
+                                       sessionType: sessionType,
+                                       icon: icon,
+                                       shieldActivities: coordinator.shieldActivities,
+                                       phaseFactor: viewModel.phaseFactor,
+                                       isAlarmOn: coordinator.isAlarmOn,
+                                       isAppSheildOn: coordinator.appShieldIsOn,
+                                       pauseTime: coordinator.pausedAt)
+                }
             }
-            .safeAreaInset(edge: .top, alignment: .center, spacing: 8, content: {
-                SafeTopAreaView(name: name,
-                                sessionType: sessionType,
-                                icon: icon,
-                                timeIntervalRange: timeIntervalRange,
-                                timeProgress: coordinator.progress,
-                                pauseTime: coordinator.pausedAt,
-                                actions: sessionActions,
-                                phaseFactor: viewModel.phaseFactor,
-                                headerSize: $viewModel.headerSize)
-            })
-            .safeAreaInset(edge: .bottom, alignment: .center, spacing: 8) {
-                SafeAreaBottomView(name: name ?? "N/A",
-                                   timeIntervalRange: timeIntervalRange,
-                                   sessionType: sessionType,
-                                   icon: icon ?? .unavailableIcon,
-                                   shieldActivities: coordinator.shieldActivities,
-                                   phaseFactor: viewModel.phaseFactor,
-                                   isAlarmOn: coordinator.isAlarmOn,
-                                   isAppSheildOn: coordinator.appShieldIsOn,
-                                   pauseTime: coordinator.pausedAt)
+        case .view:
+            ScrollView {
+                scrollViewContent
             }
-            .cueAlert(alert: $viewModel.alertError)
-            .sheet(item: $viewModel.presentation, onDismiss: nil) { presentation in
-                switch presentation {
-                case .appSheild:
-                    BlockAppView(selectedActivities: coordinator.shieldActivities) { activities in
-                        coordinator.shieldActivities = activities
-                        if !activities.isEmpty {
-                            coordinator.applyAppShieldForOngoingSession()
-                        } else {
-                            coordinator.removeAppShield()
-                        }
+        }
+    }
+    
+    var body: some View {
+        content
+        .cueAlert(alert: $viewModel.alertError)
+        .sheet(item: $viewModel.presentation, onDismiss: nil) { presentation in
+            switch presentation {
+            case .appSheild:
+                BlockAppView(selectedActivities: coordinator.shieldActivities) { activities in
+                    coordinator.shieldActivities = activities
+                    if !activities.isEmpty {
+                        coordinator.applyAppShieldForOngoingSession()
+                    } else {
+                        coordinator.removeAppShield()
                     }
                 }
             }
