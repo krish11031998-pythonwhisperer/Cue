@@ -14,8 +14,9 @@ internal import AlarmKit
 
 struct FTSessionView<Content: View>: View {
     
-    enum ViewType {
-        case quickStart
+    enum ViewType: Equatable {
+        /// delay here is assumed to be in milliseconds.
+        case quickStart(delay: TimeInterval)
         case activeSession
     }
     
@@ -42,7 +43,7 @@ struct FTSessionView<Content: View>: View {
     @ViewBuilder var content: () -> Content
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             content()
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
@@ -55,20 +56,20 @@ struct FTSessionView<Content: View>: View {
                         .buttonStyle(.plain)
                     }
                 }
-        }
-        .safeAreaBar(edge: .bottom, alignment: .center, spacing: 8) {
-            FloatingFocusTimerFooterView(coordinator: coordinator, viewType: viewType) { completion in
-                subscriptionManager.proUserAction {
-                    presentAppBlock(completion)
+                .safeAreaBar(edge: .bottom, alignment: .center, spacing: 8) {
+                    FloatingFocusTimerFooterView(coordinator: coordinator, viewType: viewType) { completion in
+                        subscriptionManager.proUserAction {
+                            presentAppBlock(completion)
+                        }
+                    } presentAction: { sessionType in
+                        presentAction(sessionType: sessionType)
+                    } presentAlarm: { completion in
+                        presentAlarm(completion)
+                    }
                 }
-            } presentAction: { sessionType in
-                presentAction(sessionType: sessionType)
-            } presentAlarm: { completion in
-                presentAlarm(completion)
-            }
         }
         .sheet(isPresented: $coordinator.showTasksSheet) {
-            OngoingSessionOverviewSheet()
+            OngoingSessionOverviewSheet(viewType: .sheet)
                 .environment(coordinator)
                 .presentationContentInteraction(.resizes)
                 .interactiveDismissDisabled(true)
@@ -230,10 +231,10 @@ struct FTSessionView<Content: View>: View {
                     },
                     checkIfCanSetAlarm: { await coordinator.checkIfCanSetAlarm() },
                     // `currentTip` is one of these at a time; the other three casts give nil.
-                    tips: .init(duration: launchControlTips.currentTip as? SessionDurationTip,
-                                appShield: launchControlTips.currentTip as? BlockAppsTip,
-                                timerType: launchControlTips.currentTip as? FocusTimerTypeTip,
-                                alarm: launchControlTips.currentTip as? SessionAlarmTip)
+                    tips: FTLaunchControl.Model.Tips(duration: launchControlTips.currentTip as? SessionDurationTip,
+                                                     appShield: launchControlTips.currentTip as? BlockAppsTip,
+                                                     timerType: launchControlTips.currentTip as? FocusTimerTypeTip,
+                                                     alarm: launchControlTips.currentTip as? SessionAlarmTip)
                 )
             }
             
@@ -244,10 +245,10 @@ struct FTSessionView<Content: View>: View {
                         switch coordinator.state {
                         case .idle, .reset:
                             FTLaunchControl(model: launchControlModel)
-                                .transition(.popIn)
+                                .transition(.blurReplace)
                         case .pause, .resume, .start:
                             FTOSInfoView(model: ongoingModel)
-                                .transition(.popIn)
+                                .transition(.blurReplace)
                         }
                     }
                     .animation(.easeInOut, value: coordinator.state)
@@ -293,12 +294,17 @@ struct FTSessionView<Content: View>: View {
             
             var body: some View {
                 switch viewType {
-                case .quickStart:
+                case .quickStart(let delay):
                     ZStack(alignment: .center) {
                         switch coordinator.state {
                         case .idle, .reset:
-                            FTStartTimerButton(model: .init(viewMode: .bottomFloatingView, action: coordinator.startTimer))
-                                .transition(.opacity)
+                            FTStartTimerButton(model: .init(viewMode: .bottomFloatingView, action: {
+                                Task { @MainActor in
+                                    try? await Task.sleep(for: .milliseconds(delay * 1000))
+                                    coordinator.startTimer()
+                                }
+                            }))
+                            .transition(.opacity)
                         case .pause, .resume, .start:
                             FTOngoingSessionControl(model: ongoingSessionControlModel)
                                 .padding(.init(top: 8, leading: 0, bottom: 8, trailing: 0))

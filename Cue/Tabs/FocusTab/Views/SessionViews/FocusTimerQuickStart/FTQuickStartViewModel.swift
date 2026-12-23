@@ -32,7 +32,7 @@ class FTQuickStartViewModel {
         }
     }
     
-    enum TimerType: Identifiable, Equatable {
+    enum TimerType: Identifiable, Hashable {
         case focus
         case reminder(ReminderModel)
         
@@ -41,7 +41,7 @@ class FTQuickStartViewModel {
             case .focus:
                 return "focus"
             case .reminder(let reminderModel):
-                return "reminder_\(reminderModel.title)"
+                return "reminder_\(reminderModel.notificationID.uuidString)"
             }
         }
         

@@ -50,7 +50,7 @@ struct CreateReminderTasksView: View {
             actions.deleteTask(reminderRow.id)
         }
         
-        let viewType = ReminderTaskView.ViewType.displayOnly(edit, delete, { })
+        let viewType = ReminderTaskView.ViewType.editOrAdd(edit, delete, { })
         
         return .init(taskTitle: reminderRow.title, icon: reminderRow.icon, viewType: viewType)
     }

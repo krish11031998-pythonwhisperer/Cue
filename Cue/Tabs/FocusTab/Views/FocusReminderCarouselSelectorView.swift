@@ -32,16 +32,21 @@ struct FocusReminderCarouselSelectorView: View {
     
     @ViewBuilder
     private func itemBubbleBuilder(icon: Icon, theme: LCHColor, selected: Bool) -> some View {
-        let backgroundColor: Color = theme.surfaceSecondary/*selected ? Color.proSky.surfaceSecondary : Color.surfaceTertiary*/
+        let backgroundColor: Color = theme.surfaceSecondary
         ReminderIconView(icon: icon,
                          foregroundColor: .primary,
                          backgroundColor: backgroundColor,
+                         shape: .capsule,
                          font: .largeTitle)
         .overlay(alignment: .center) {
             if selected {
-                Circle()
-                    .fill(Color.clear)
-                    .stroke(theme.outlineTertiary, lineWidth: 2)
+                Canvas { graphics, size in
+                    graphics.drawLayer { context in
+                        let path = Path.verticalCapsule(size: size).strokedPath(.init(lineWidth: 2))
+                        context.fill(path, with: .color(theme.outlineTertiary))
+                    }
+                }
+                .frame(width: Self.itemSize.width, height: Self.itemSize.height)
             }
         }
         .padding(.all, 4)
@@ -50,16 +55,36 @@ struct FocusReminderCarouselSelectorView: View {
 }
 
 
-#Preview {
-    @Previewable @State var selectedItem: FTQuickStartViewModel.TimerType?
-
-    FocusReminderCarouselSelectorView(selectedItem: selectedItem, items: [.exampleOne(), .exampleTwo(), .exampleThree(), .exampleFour()].map { .reminder($0) })
-        .border(Color.red, width: 2)
-        .task { @MainActor in
-            selectedItem = .reminder(.exampleFour())
-            try? await Task.sleep(for: .seconds(3))
-            withAnimation(.easeInOut) {
-                selectedItem = .focus
+fileprivate struct TestView: View {
+    @State var selectedItem: FTQuickStartViewModel.TimerType?
+    @State var show: Bool = true
+    
+    
+    var body: some View {
+        ZStack {
+            if show {
+                FocusReminderCarouselSelectorView(selectedItem: selectedItem, items: [.exampleOne(), .exampleTwo(), .exampleThree(), .exampleFour()].map { .reminder($0) })
+                    .border(Color.red, width: 2)
+                    .task { @MainActor in
+                        selectedItem = .reminder(.exampleFour())
+                        try? await Task.sleep(for: .seconds(3))
+                        selectedItem = .reminder(.exampleOne())
+                        try? await Task.sleep(for: .seconds(1))
+                        show = false
+                    }
+            } else {
+                Color.clear
+                    .task {
+                        try? await Task.sleep(for: .seconds(1))
+                        show = true
+                    }
             }
         }
+        .animation(.easeInOut, value: selectedItem)
+        .animation(.snappy, value: show)
+    }
+}
+
+#Preview {
+    TestView()
 }

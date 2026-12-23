@@ -63,7 +63,7 @@ public struct ReminderModel: Hashable, Sendable {
     }
     
     public static func exampleTwo() -> ReminderModel {
-        .init(notificationType: .alarm, title: "Flight to Paris", icon: .init(symbol: "✈️", emoji: "🇫🇷"), date: Calendar.current.date(byAdding: .month, value: 2, to: Date()) ?? Date(), snoozeDuration: 3600, tasks: [], tags: [], schedule: nil, colorName: "sky", focusSession: nil)
+        .init(notificationType: .alarm, title: "Flight to Paris", icon: .init(symbol: "✈️", emoji: "🇫🇷"), date: Calendar.current.date(byAdding: .month, value: 2, to: Date()) ?? Date(), snoozeDuration: 3600, tasks: [], tags: [], schedule: nil, colorName: "lavender", focusSession: nil)
     }
 
     public static func exampleThree() -> ReminderModel {
@@ -72,12 +72,12 @@ public struct ReminderModel: Hashable, Sendable {
             .init(title: "Bread", icon: .init(symbol: nil, emoji: "🥖"))
         ]
         
-        return .init(notificationType: .notification, title: "Grocery List", icon: .init(symbol: nil, emoji:  "🛒"), date: .now, snoozeDuration: 0, tasks: tasks, tags: [], schedule: nil, colorName: "sky", focusSession: nil)
+        return .init(notificationType: .notification, title: "Grocery List", icon: .init(symbol: nil, emoji:  "🛒"), date: .now, snoozeDuration: 0, tasks: tasks, tags: [], schedule: nil, colorName: "rose", focusSession: nil)
     }
 
     public static func exampleFour() -> ReminderModel {
         let schedule = ReminderSchedule(hour: 10, minute: 0, intervalWeeks: 1, weekdays: [1, 2, 4, 6], calendarDates: nil)
-        return .init(notificationType: .notification, title: "Daily Check-in", icon: .init(symbol: nil, emoji: "✅"), date: .now, snoozeDuration: 0, tasks: [], tags: [], schedule: schedule, colorName: "sky", focusSession: nil)
+        return .init(notificationType: .notification, title: "Daily Check-in", icon: .init(symbol: nil, emoji: "✅"), date: .now, snoozeDuration: 0, tasks: [], tags: [], schedule: schedule, colorName: "orchid", focusSession: nil)
     }
 
     public static func exampleFive() -> ReminderModel {

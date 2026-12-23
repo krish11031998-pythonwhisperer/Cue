@@ -28,9 +28,12 @@ struct FocusCountdownTopGradient: Shape {
 
 struct FTQuickStartView: View {
 
+    @Environment(\.horizontalSizeClass) var horizontalSizeClass
+    @Environment(\.verticalSizeClass) var verticalSizeClass
     @Environment(\.dismiss) var dismiss
     @Bindable private var coordinator: FocusSessionCoordinator
     @State private var viewModel: FTQuickStartViewModel = .init()
+    @State private var isLandscape: Bool = false
     let reminders: [ReminderModel]
     @Environment(\.colorScheme) var colorScheme
     
@@ -87,30 +90,88 @@ struct FTQuickStartView: View {
                        endPoint: .bottom)
     }
     
+    var `dualLayout`: Bool {
+        switch horizontalSizeClass {
+        case .compact:
+            return false
+        case .regular:
+            switch verticalSizeClass {
+            case .compact:
+                return true
+            case .regular:
+                return isPhone ? isLandscape : false
+            @unknown default:
+                return true
+            }
+        @unknown default:
+            return false
+        }
+    }
+
+    private var isPhone: Bool {
+        UIDevice.current.userInterfaceIdiom == .phone
+    }
+
     var body: some View {
-        FTSessionView(coordinator: coordinator, viewType: .quickStart) {
-            GeometryReader { proxy in
-                let size = proxy.size
-                
-                ZStack(alignment: .center) {
-                    Color.cueItBackground
-                        .ignoresSafeArea(edges: .vertical)
-                    
-                    FocusCountdownTimerView()
-                        .environment(viewModel)
-                        .environment(coordinator)
-                        .padding(.horizontal, 8)
-                        .position(x: size.width.half, y: size.width * 0.7)
+        Group {
+            if !dualLayout {
+                FTSessionView(coordinator: coordinator, viewType: .quickStart(delay: 0.4)) {
+                    FTCountdownContainerWithCarousel(showsCarousel: true)
                 }
+                .gesture(DragPopGesture(isEnabled: gestureRecognizerEnabled, translation: dragGestureHandler, hasEnded: hasEnded))
+            } else {
+                HStack(alignment: .center, spacing: 0) {
+                    FTCountdownContainerWithCarousel(showsCarousel: false)
+                        .frame(maxWidth: .infinity)
+                    
+                    FTSessionView(coordinator: coordinator, viewType: .quickStart(delay: 0.4)) {
+                        ZStack(alignment: .center) {
+                            Color.cueItBackground
+                                .ignoresSafeArea()
+                            if coordinator.session == nil {
+                                FTQSVerticalSessionSelector(selectedTimerItem: $viewModel.selectedTimerItem, timerItems: viewModel.timerItems)
+                                    .transition(.blurReplace)
+                            } else {
+                                OngoingSessionOverviewSheet(viewType: .view)
+                                    .transition(.blurReplace)
+                            }
+                        }
+                        .toolbarVisibility(.hidden, for: .navigationBar)
+                        .animation(.easeInOut, value: coordinator.session == nil)
+                    }
+                    .frame(maxWidth: .infinity)
+        
+                    FTQSSessionIconRail(selectedTimerItem: viewModel.selectedTimerItem, timerItems: viewModel.timerItems)
+                        .padding(.horizontal, 8)
+                        .frame(maxHeight: .infinity)
+                }
+                .ignoresSafeArea(.all, edges: .trailing)
+                .background(alignment: .center) {
+                    Color.cueItBackground.ignoresSafeArea(.all, edges: .all)
+                }
+                .overlay(alignment: .topLeading) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemSymbol: .chevronDown)
+                            .font(.headline)
+                            .frame(width: 44, height: 44)
+                            .glassEffect(.clear.interactive(), in: .circle)
+                    }
+                    .buttonStyle(.plain)
+                    .buttonBorderShape(.circle)
+                    .padding(.leading, 16)
+                    .padding(.top, 16)
+                }
+                .animation(.snappy(duration: 0.3), value: coordinator.session == nil)
             }
         }
         .sensoryFeedback(.selection, trigger: viewModel.selectedTimerItem)
-        .gesture(DragPopGesture(isEnabled: gestureRecognizerEnabled, translation: dragGestureHandler, hasEnded: hasEnded))
-        .safeAreaBar(edge: .top, alignment: .center, spacing: 8) {
-            FocusReminderCarouselSelectorView(selectedItem: viewModel.selectedTimerItem, items: viewModel.timerItems)
-                .fixedSize(horizontal: false, vertical: true)
-                .disabled(true)
+        .onGeometryChange(for: Bool.self, of: { $0.size.width > $0.size.height }) { newValue in
+            isLandscape = newValue
         }
+        .environment(viewModel)
+        .environment(coordinator)
         .onChange(of: viewModel.selectedTimerItem, initial: true) { _, newValue in
             coordinator.reminderModel = viewModel.selectedReminder()
             coordinator.sessionAttributes = viewModel.focusSessionAttributes()
@@ -120,19 +181,6 @@ struct FTQuickStartView: View {
             viewModel.updateWithReminders(newValue)
         }
         .environment(\.theme, viewModel.selectedTimerItem.theme)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemSymbol: .chevronDown)
-                        .font(.headline)
-                        .frame(width: 50, height: 50, alignment: .center)
-                        .glassEffect(.regular.interactive(true), in: .circle)
-                }
-                .buttonStyle(.plain)
-            }
-        }
     }
     
     private func dragGestureHandler(_ point: CGPoint) {
@@ -157,6 +205,52 @@ struct FTQuickStartView: View {
         }
         viewModel.updateSelectedReminder(forwards: x < 0, backwards: x > 0)
     }
+    
+    // MARK: Main Content
+    
+    struct FTCountdownContainerWithCarousel: View {
+        @Environment(FocusSessionCoordinator.self) var coordinator
+        @Environment(FTQuickStartViewModel.self) var viewModel
+        let showsCarousel: Bool
+
+        var body: some View {
+            ZStack(alignment: .center) {
+                Color.cueItBackground
+                    .ignoresSafeArea(edges: .all)
+                
+                FocusCountdownTimerView()
+                    .padding(.horizontal, 8)
+            }
+            .safeAreaBar(edge: .top, alignment: .center, spacing: 8) {
+                TopCarouselView(isVisible: showsCarousel,
+                                session: coordinator.session,
+                                selectedTimerItem: viewModel.selectedTimerItem,
+                                timerItems: viewModel.timerItems)
+            }
+            .animation(.snappy(duration: 0.3), value: coordinator.session == nil)
+        }
+        
+    }
+    
+    // MARK: - Top Carousel View
+    
+    struct TopCarouselView: View {
+        let isVisible: Bool
+        let session: FocusSession?
+        let selectedTimerItem: FTQuickStartViewModel.TimerType
+        let timerItems: [FTQuickStartViewModel.TimerType]
+
+        var body: some View {
+            if session == nil && isVisible {
+                FocusReminderCarouselSelectorView(selectedItem: selectedTimerItem, items: timerItems)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .disabled(true)
+                    .transition(.popIn.combined(with: .opacity))
+            } else {
+                EmptyView()
+            }
+        }
+    }
 }
 
 #Preview {
@@ -166,4 +260,6 @@ struct FTQuickStartView: View {
     // here was a duplicate and has been removed.
     FTQuickStartView(coordinator: coordinator, reminders: [.exampleOne(), .exampleTwo(), .exampleThree(), .exampleFour()])
         .environment(SubscriptionManager())
+        .environment(Store())
+        .frame(maxWidth: .infinity, alignment: .center)
 }
